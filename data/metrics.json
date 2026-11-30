@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generado": "2026-11-29T14:14:16.272Z",
+  "generado": "2026-11-30T16:54:22.484Z",
   "fuente": "eurostat",
   "sectors": {
     "bakery": {
@@ -12,7 +12,7 @@
       "dataset": "sts_inpr_m",
       "nace": "C10",
       "s_adj": "SCA",
-      "fecha": "2026-11-29"
+      "fecha": "2026-11-30"
     },
     "textile": {
       "index": 93.4,
@@ -23,7 +23,7 @@
       "dataset": "sts_inpr_m",
       "nace": "C13",
       "s_adj": "SCA",
-      "fecha": "2026-11-29"
+      "fecha": "2026-11-30"
     },
     "electronics": {
       "index": 141.6,
@@ -34,7 +34,7 @@
       "dataset": "sts_inpr_m",
       "nace": "C26",
       "s_adj": "SCA",
-      "fecha": "2026-11-29"
+      "fecha": "2026-11-30"
     }
   },
   "hicp": {
@@ -42,7 +42,7 @@
     "period": "2025-12",
     "fuente": "eurostat",
     "dataset": "prc_hicp_manr",
-    "fecha": "2026-11-29",
+    "fecha": "2026-11-30",
     "stale": true
   },
   "manufacturing": {
