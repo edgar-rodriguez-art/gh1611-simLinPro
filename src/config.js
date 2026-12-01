@@ -35,6 +35,7 @@ export const ROLE_LABELS = {
   distributor: 'Distribuidor',
   buyer: 'Comprador',
   supplier: 'Proveedor',
+  bank: 'Banco',
 };
 
 /** Nombre corto en español para nombres de archivo de bitácora. */
@@ -43,8 +44,20 @@ export const ROLE_FILE = {
   producer: 'productor',
   distributor: 'distribuidor',
   buyer: 'comprador',
+  bank: 'banco',
 };
-export const SECTOR_FILE = { bakery: 'panaderia', textile: 'textil', electronics: 'electronica' };
+export const SECTOR_FILE = { bakery: 'panaderia', textile: 'textil', electronics: 'electronica', central: 'central' };
+
+// ───────────── Banco ficticio (depósitos electrónicos simulados) ─────────────
+/** Puesto único del banco (humano o BOT). */
+export const BANK_SLOT = 'bank-central';
+/** Rendimiento anual (%) que obtiene el banco al invertir lo custodiado. */
+export const BANK_INVEST_RATE = 4;
+/** El banco BOT acepta un depósito tras esta espera (horas simuladas). */
+export const BANK_BOT_DELAY_H = 1;
+/** Si el banco es humano y no responde en este tiempo real, el depósito se acepta solo. */
+export const DEPOSIT_TTL_MS = 60000;
+export const BANK_INITIAL_CASH = 20000;
 
 /**
  * Datos base por sector. Los costos están en EUR por unidad de producto terminado.
@@ -187,6 +200,10 @@ export const PARAM_DEFS = {
     s: { label: 'Política s (días)', type: 'int', range: () => [0, 10], def: () => 2, step: 1 },
     Q: { label: 'Política Q (días)', type: 'int', range: () => [1, 20], def: () => 4, step: 1 },
   },
+  bank: {
+    interestPct: { label: 'Interés a depositantes (% anual)', type: 'float', range: () => [0, 4], def: () => 2, step: 0.1 },
+    commissionPct: { label: 'Comisión por depósito (%)', type: 'float', range: () => [0, 1], def: () => 0.1, step: 0.05 },
+  },
   buyer: {
     basketBakery: {
       label: 'Cesta pan (%)',
@@ -324,13 +341,25 @@ export function slotId(role, sector) {
 }
 
 export function parseSlot(slot) {
+  if (slot === BANK_SLOT) return { role: /** @type {any} */ ('bank'), sector: /** @type {any} */ ('central') };
   const [role, sector] = String(slot).split('-');
   if (!ROLE_IDS.includes(/** @type {any} */ (role)) || !SECTOR_IDS.includes(/** @type {any} */ (sector)))
     return null;
   return { role: /** @type {RoleId} */ (role), sector: /** @type {SectorId} */ (sector) };
 }
 
+/** Los 9 puestos de jugadores de la cadena (sin el banco). */
 export const ALL_SLOTS = ROLE_IDS.flatMap((r) => SECTOR_IDS.map((s) => slotId(r, s)));
+/** Todos los puestos que puede ocupar un jugador: los 9 de la cadena y el banco. */
+export const EVERY_SLOT = [...ALL_SLOTS, BANK_SLOT];
+
+/** Título legible de un puesto, p. ej. «Productor · Textil» o «Banco · Central». */
+export function slotTitle(slot) {
+  const p = parseSlot(slot);
+  if (!p) return String(slot);
+  if (p.role === /** @type {any} */ ('bank')) return 'Banco · Central';
+  return `${ROLE_LABELS[p.role]} · ${SECTORS[p.sector].label}`;
+}
 
 /** Valores por defecto de las métricas de España (respaldo 4). */
 export const DEFAULT_METRICS = {

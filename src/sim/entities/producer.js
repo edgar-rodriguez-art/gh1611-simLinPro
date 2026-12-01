@@ -10,6 +10,7 @@ import {
   SHIFT_HOURS,
 } from '../../config.js';
 import { inputUnitPrice, sampleLeadHours } from './supplier.js';
+import { addSales } from './bank.js';
 
 export function createProducer(sector, params, cash) {
   const sec = SECTORS[sector];
@@ -30,6 +31,9 @@ export function createProducer(sector, params, cash) {
     inputOrdersHist: /** @type {number[]} */ ([]), // pedidos diarios de insumo
     acc: newAcc(),
     negDays: 0,
+    undeposited: 0,
+    bankBalance: 0,
+    inTransit: 0,
     bankrupt: false,
   };
 }
@@ -200,6 +204,7 @@ export function producerTick(engine, p) {
       d.acc.purchased += o.qty;
       p.cash += amount;
       acc.revenue += amount;
+      addSales(p, amount);
       engine.emit('dist_receive', { sector: p.sector, qty: o.qty });
       engine.emit('payment', { sector: p.sector, from: 'distributor', to: 'producer', amount });
     }

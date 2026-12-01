@@ -2,6 +2,7 @@
 // Distribuidor: compra al productor, almacena y entrega al comprador con su flota.
 import { SECTORS, SECTOR_IDS, TRUCK_DAY_COST, TRUCK_TRIP_COST, HOLDING_RATE_DAY } from '../../config.js';
 import { producerReceiveOrder } from './producer.js';
+import { addSales } from './bank.js';
 
 export const ROUTE_HOURS = { 1: [10], 2: [8, 15], 3: [7, 12, 17], 4: [6, 10, 14, 18] };
 export const OTIF_HOURS = 48;
@@ -21,6 +22,9 @@ export function createDistributor(sector, params, cash) {
     leadTimes: /** @type {number[]} */ ([]), // horas pedido→entrega (últimos 200)
     acc: newDistAcc(),
     negDays: 0,
+    undeposited: 0,
+    bankBalance: 0,
+    inTransit: 0,
     bankrupt: false,
   };
   syncTrucks(d);
@@ -209,6 +213,7 @@ function deliver(engine, d, tr) {
   buyer.acc.costs += amount;
   d.cash += amount;
   d.acc.revenue += amount;
+  addSales(d, amount);
   tr.status = 'return';
   tr.load = [];
   engine.emit('truck_arrive', { sector: d.sector, truck: tr.id, dest: tr.dest, qty: tr.qty });
