@@ -8,6 +8,8 @@ import {
   DEFAULT_METRICS,
   DEFAULT_DAYS,
   BANKRUPTCY_DAYS,
+  BANK_SLOT,
+  BANK_INITIAL_CASH,
   defaultParams,
   clampParams,
   parseSlot,
@@ -24,6 +26,15 @@ import {
 import { createBuyer, buyerTick, newBuyerAcc } from './entities/buyer.js';
 import { updatePriceIndex } from './entities/supplier.js';
 import { runBotsDaily } from './bots.js';
+import {
+  createBank,
+  bankTick,
+  bankEndOfDay,
+  bankKpi,
+  newBankAcc,
+  requestDeposit,
+  resolveDeposit,
+} from './entities/bank.js';
 import { producerKpi, safeDiv, percentile, bullwhip, coverageDays } from './kpi.js';
 
 /** Caja inicial por rol: días de facturación de referencia. */
@@ -61,6 +72,7 @@ export class Engine {
       orderSeq: 0,
       paramLog: [],
       controlLog: [],
+      bankLog: [],
       kpiDaily: [],
       over: false,
     };
@@ -73,9 +85,10 @@ export class Engine {
       );
       state.buyers[s] = createBuyer(s, defaultParams('buyer', s), initialCash('buyer', s));
     }
-    for (const slot of ALL_SLOTS) {
+    for (const slot of [...ALL_SLOTS, BANK_SLOT]) {
       state.slots[slot] = { controller: cfg.controllers?.[slot] || 'bot', conservative: false };
     }
+    state.bank = createBank(defaultParams('bank', 'central'), BANK_INITIAL_CASH);
     const eng = new Engine(state);
     // Tiempo hasta la primera avería
     for (const s of SECTOR_IDS) {
@@ -96,6 +109,7 @@ export class Engine {
   }
 
   constructor(state) {
+    ensureBank(state);
     this.state = state;
     this.rng = new Rng(state.rngState);
     /** @type {any[]} */
@@ -127,6 +141,7 @@ export class Engine {
   entityOf(slot) {
     const p = parseSlot(slot);
     if (!p) return null;
+    if (slot === BANK_SLOT) return this.state.bank;
     const map = { producer: 'producers', distributor: 'distributors', buyer: 'buyers' };
     return this.state[map[p.role]][p.sector];
   }
@@ -168,6 +183,16 @@ export class Engine {
     this.emit('controller', { slot, controller, reason });
   }
 
+  /** El jugador deposita electrónicamente (simulado) el total de sus ventas pendientes. */
+  requestDeposit(slot, origin = 'jugador') {
+    return requestDeposit(this, slot, origin);
+  }
+
+  /** El banco acepta o rechaza un depósito pendiente. */
+  resolveDeposit(id, accept, origin = 'banco') {
+    return resolveDeposit(this, id, accept, origin);
+  }
+
   /** Avanza una hora simulada. */
   step() {
     const st = this.state;
@@ -176,6 +201,7 @@ export class Engine {
     for (const s of SECTOR_IDS) producerTick(this, st.producers[s]);
     for (const s of SECTOR_IDS) distributorTick(this, st.distributors[s]);
     for (const s of SECTOR_IDS) buyerTick(this, st.buyers[s]);
+    bankTick(this);
     st.t += 1;
     if (st.t % 24 === 0) this.endOfDay();
     st.rngState = this.rng.state;
@@ -215,12 +241,15 @@ export class Engine {
       for (const x of SECTOR_IDS) if (b.demandHist[x].length > 120) b.demandHist[x].shift();
     }
 
+    // Banco: débito automático, intereses, rendimiento y depósitos de los BOT
+    bankEndOfDay(this);
+
     if (this.recordKpi) st.kpiDaily.push({ day, slots: this.computeKpis() });
 
-    // Quiebras: caja negativa más de BANKRUPTCY_DAYS días → BOT conservador
+    // Quiebras: fondos (caja + banco) negativos más de BANKRUPTCY_DAYS días → BOT conservador
     for (const slot of ALL_SLOTS) {
       const ent = this.entityOf(slot);
-      ent.negDays = ent.cash < 0 ? ent.negDays + 1 : 0;
+      ent.negDays = this.cashOf(slot) < 0 ? ent.negDays + 1 : 0;
       if (ent.negDays > BANKRUPTCY_DAYS && !ent.bankrupt) {
         ent.bankrupt = true;
         st.slots[slot].conservative = true;
@@ -238,6 +267,7 @@ export class Engine {
       st.distributors[s].acc = newDistAcc();
       st.buyers[s].acc = newBuyerAcc();
     }
+    st.bank.acc = newBankAcc();
     if (this.onDayEnd) this.onDayEnd(day);
     if (day >= st.days) {
       st.over = true;
@@ -314,20 +344,47 @@ export class Engine {
         bullwhip: r2(bullwhip(b.ordersHist, b.totalDemandHist)),
       };
     }
+    // Cuenta bancaria de cada jugador: ventas por depositar, saldo en el banco y fondos totales
+    for (const slot of ALL_SLOTS) {
+      const ent = this.entityOf(slot);
+      out[slot].undeposited = r2(ent.undeposited);
+      out[slot].bank = r2(ent.bankBalance);
+      out[slot].funds = r2(this.cashOf(slot));
+    }
+    out[BANK_SLOT] = bankKpi(this);
     return out;
   }
 
   /** Copia ligera del estado para Monte Carlo (sin historiales largos). */
   snapshotForMC() {
     const st = this.state;
-    const copy = JSON.parse(JSON.stringify({ ...st, paramLog: [], controlLog: [], kpiDaily: [] }));
+    const copy = JSON.parse(
+      JSON.stringify({ ...st, paramLog: [], controlLog: [], bankLog: [], kpiDaily: [] }),
+    );
     copy.rngState = this.rng.state;
     return copy;
   }
 
-  /** Caja total de un puesto (para objetivos de MC). */
+  /** Fondos de un puesto: caja + saldo en el banco + depósitos en tránsito (objetivo de MC y quiebras). */
   cashOf(slot) {
-    return this.entityOf(slot).cash;
+    const ent = this.entityOf(slot);
+    if (slot === BANK_SLOT) return ent.cash;
+    return ent.cash + (ent.bankBalance || 0) + (ent.inTransit || 0);
+  }
+}
+
+/** Añade el banco a estados antiguos (partidas guardadas antes de la v1.1). */
+function ensureBank(st) {
+  if (!st.bank) st.bank = createBank(defaultParams('bank', 'central'), BANK_INITIAL_CASH);
+  if (!st.bankLog) st.bankLog = [];
+  if (st.slots && !st.slots[BANK_SLOT]) st.slots[BANK_SLOT] = { controller: 'bot', conservative: false };
+  for (const group of ['producers', 'distributors', 'buyers']) {
+    for (const ent of Object.values(st[group] || {})) {
+      const e = /** @type {any} */ (ent);
+      e.undeposited ??= 0;
+      e.bankBalance ??= 0;
+      e.inTransit ??= 0;
+    }
   }
 }
 
@@ -340,7 +397,7 @@ function mean7(arr) {
 }
 
 function r2(x) {
-  return Math.round(x * 100) / 100;
+  return Math.round(x * 100) / 100 || 0;
 }
 
 function r3(obj) {
@@ -355,12 +412,22 @@ function r3(obj) {
  * Reproduce una partida: aplica los cambios externos (jugador, propuesta, anfitrión) y los cambios de control
  * del registro en la hora en que ocurrieron. Los cambios con origen BOT se regeneran solos.
  */
-export function replay({ seed, days, metrics, paramLog = [], controlLog = [], initialControllers }) {
+export function replay({
+  seed,
+  days,
+  metrics,
+  paramLog = [],
+  controlLog = [],
+  bankLog = [],
+  initialControllers,
+}) {
   const eng = Engine.create({ seed, days, metrics, controllers: initialControllers });
   const ext = paramLog.filter((e) => e.origin !== 'bot');
   const ctl = controlLog.filter((e) => e.reason !== 'quiebra');
+  const bk = bankLog.filter((e) => e.origin !== 'bot');
   let pi = 0;
   let ci = 0;
+  let bi = 0;
   while (!eng.state.over) {
     const t = eng.state.t;
     while (ci < ctl.length && ctl[ci].t <= t) {
@@ -371,6 +438,12 @@ export function replay({ seed, days, metrics, paramLog = [], controlLog = [], in
       const e = ext[pi];
       eng.setParams(e.slot, { [e.param]: e.new }, e.origin);
       pi++;
+    }
+    while (bi < bk.length && bk[bi].t <= t) {
+      const e = bk[bi];
+      if (e.type === 'request') eng.requestDeposit(e.slot, e.origin);
+      else eng.resolveDeposit(e.id, e.accept, e.origin);
+      bi++;
     }
     eng.step();
   }

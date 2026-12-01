@@ -16,6 +16,9 @@ import {
   PARAM_DEFS,
   MC_N_RANGE,
   parseSlot,
+  EVERY_SLOT,
+  BANK_SLOT,
+  slotTitle,
 } from '../config.js';
 import { ROLE_KPIS } from '../sim/montecarlo.js';
 
@@ -96,8 +99,8 @@ export function buildHostDashboard(o) {
             h(
               'tr',
               {},
-              ['Puesto', 'Caja', 'Margen', 'KPI clave', 'Fill/OTIF', 'Lead P95', 'Látigo'].map((t) =>
-                h('th', { text: t }),
+              ['Puesto', 'Caja', 'En banco', 'Margen', 'KPI clave', 'Fill/OTIF', 'Lead P95', 'Látigo'].map(
+                (t) => h('th', { text: t }),
               ),
             ),
           ]),
@@ -124,10 +127,7 @@ export function buildHostDashboard(o) {
     h(
       'select',
       { 'aria-label': 'Puesto a analizar' },
-      ALL_SLOTS.map((s) => {
-        const p = /** @type {any} */ (parseSlot(s));
-        return h('option', { value: s, text: `${ROLE_LABELS[p.role]} · ${SECTORS[p.sector].label}` });
-      }),
+      EVERY_SLOT.map((s) => h('option', { value: s, text: slotTitle(s) })),
     )
   );
   const mcN = /** @type {HTMLInputElement} */ (
@@ -173,6 +173,34 @@ export function buildHostDashboard(o) {
       rankBox,
     ]),
   );
+
+  // ───── Banco: depósitos electrónicos ─────
+  const depList = h('div', { class: 'tiny stack' }, [
+    h('span', { class: 'muted', text: 'Aún no hay depósitos.' }),
+  ]);
+  root.append(
+    h('section', { class: 'section' }, [
+      h('header', {}, [h('h3', { text: 'Banco · depósitos de ventas' })]),
+      depList,
+    ]),
+  );
+  o.host.on('events', (events) => {
+    for (const ev of events) {
+      if (ev.type !== 'deposit_accepted' && ev.type !== 'deposit_rejected') continue;
+      if (depList.firstChild && depList.firstChild.textContent?.startsWith('Aún')) depList.innerHTML = '';
+      const ok = ev.type === 'deposit_accepted';
+      depList.prepend(
+        h('div', { class: 'row' }, [
+          h('span', { class: 'chip ' + (ok ? 'ok' : 'bad'), text: ok ? 'aceptado' : 'rechazado' }),
+          h('span', {
+            class: 'grow',
+            text: `${slotTitle(ev.slot)}: ${fmt.eur2(ev.amount)} (${ev.origin === 'bot' ? 'BOT' : ev.origin === 'auto' ? 'automático' : 'banco'})`,
+          }),
+        ]),
+      );
+      while (depList.children.length > 8) depList.lastChild?.remove();
+    }
+  });
 
   // ───── Propuestas y bitácoras ─────
   const propList = h('div', { class: 'tiny stack' }, [
@@ -222,11 +250,11 @@ export function buildHostDashboard(o) {
         h('span', { class: 'chip ' + cls, text: e.decision }),
         h('span', {
           class: 'grow',
-          text: `${ROLE_LABELS[p.role]} ${SECTORS[p.sector].label} (${e.decidedBy}): ${ch}`,
+          text: `${slotTitle(e.slot)} (${e.decidedBy}): ${ch}`,
         }),
       ]),
     );
-    toast(`Propuesta ${e.decision} por ${ROLE_LABELS[p.role]} · ${SECTORS[p.sector].label}`);
+    toast(`Propuesta ${e.decision} por ${slotTitle(e.slot)}`);
   });
   o.host.on('chat', (e) => chat.append(h('div', { text: `${e.from}: ${e.text}` })));
 
@@ -387,6 +415,7 @@ export function buildHostDashboard(o) {
               html: `<span class="dot" style="background:${SLOT_COLORS[p.sector]}"></span>${iconSvg(ctl.controller === 'human' ? 'human' : 'bot', 12)} ${ROLE_LABELS[p.role].slice(0, 5)}. ${SECTORS[p.sector].label}`,
             }),
             h('td', { class: k.cash < 0 ? 'neg' : '', text: fmt.eur(k.cash) }),
+            h('td', { text: fmt.eur(k.bank) }),
             h('td', { class: k.margin < 0 ? 'neg' : 'pos', text: fmt.eur(k.margin) }),
             h('td', {
               text:
@@ -399,6 +428,24 @@ export function buildHostDashboard(o) {
             h('td', { text: fmt.pct(p.role === 'distributor' ? k.otif : k.fillRate) }),
             h('td', { text: p.role === 'distributor' ? fmt.hours(k.leadP95) : '—' }),
             h('td', { text: fmt.num(k.bullwhip) }),
+          ]),
+        );
+      }
+      {
+        const k = last?.[BANK_SLOT] || {};
+        const ctl = eng.state.slots[BANK_SLOT];
+        kpiBody.append(
+          h('tr', {}, [
+            h('td', {
+              html: `<span class="dot" style="background:#d99a00"></span>${iconSvg(ctl.controller === 'human' ? 'human' : 'bot', 12)} Banco`,
+            }),
+            h('td', { class: k.cash < 0 ? 'neg' : '', text: fmt.eur(k.cash) }),
+            h('td', { text: fmt.eur(k.custody), title: 'Saldo custodiado' }),
+            h('td', { class: k.margin < 0 ? 'neg' : 'pos', text: fmt.eur(k.margin) }),
+            h('td', { text: k.acceptRate === undefined ? '—' : `Acept. ${fmt.pct(k.acceptRate)}` }),
+            h('td', { text: '—' }),
+            h('td', { text: k.avgWaitH === undefined ? '—' : fmt.hours(k.avgWaitH) }),
+            h('td', { text: '—' }),
           ]),
         );
       }

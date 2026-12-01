@@ -1,6 +1,6 @@
 {
   "name": "simlinpro",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "SimLinPro · Simulación low-poly en tiempo real de líneas de producción",
   "type": "module",

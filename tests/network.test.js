@@ -154,3 +154,59 @@ describe('red anfitrión ↔ jugador (bucle local)', () => {
     expect(c.simT).toBeGreaterThan(3);
   });
 });
+
+describe('depósitos por red', () => {
+  it('jugador deposita, el banco humano acepta; sin respuesta se acepta solo a los 60 s', async () => {
+    const { host, engine, join, clock } = setup();
+    const { c: player } = join('p1', 'Ana');
+    const { c: bank } = join('p2', 'Banca');
+    await flush();
+    player.claim('buyer-bakery');
+    bank.claim('bank-central');
+    await flush();
+    expect(bank.slot).toBe('bank-central');
+    expect(engine.state.slots['bank-central'].controller).toBe('human');
+    engine.runHours(20);
+    player.deposit();
+    await flush();
+    const pend = engine.state.bank.pending.find((p) => p.slot === 'buyer-bakery');
+    expect(pend).toBeTruthy();
+    bank.answerDeposit(pend.id, true);
+    await flush();
+    expect(engine.state.buyers.bakery.bankBalance).toBeGreaterThan(0);
+    // segundo depósito sin respuesta del banco → aceptado automáticamente
+    engine.runHours(14);
+    player.deposit();
+    await flush();
+    const id2 = engine.state.bank.pending.find((p) => p.slot === 'buyer-bakery').id;
+    host.update();
+    clock.advance(61000);
+    player.ping();
+    bank.ping();
+    await flush();
+    host.update();
+    expect(engine.state.bank.pending.some((p) => p.id === id2)).toBe(false);
+    expect(engine.state.bankLog.at(-1)).toMatchObject({
+      type: 'resolve',
+      id: id2,
+      accept: true,
+      origin: 'auto',
+    });
+  });
+
+  it('solo el banco puede responder depósitos', async () => {
+    const { engine, join } = setup();
+    const { c: player } = join('p1', 'Ana');
+    await flush();
+    player.claim('buyer-bakery');
+    await flush();
+    engine.setController('bank-central', 'human', 'prueba');
+    engine.runHours(20);
+    player.deposit();
+    await flush();
+    const dep = engine.state.bank.pending.find((p) => p.slot === 'buyer-bakery');
+    player.answerDeposit(dep.id, true);
+    await flush();
+    expect(engine.state.bank.pending.some((p) => p.id === dep.id)).toBe(true);
+  });
+});

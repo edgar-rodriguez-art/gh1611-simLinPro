@@ -13,6 +13,7 @@ import {
   MC_N_RANGE,
   slotId,
   ALIAS_MAX,
+  BANK_SLOT,
 } from '../config.js';
 import { isValidRoomCode } from '../net/protocol.js';
 import { appVersion, commitSha } from '../log/logger.js';
@@ -129,15 +130,14 @@ export function renderLobby(root, o) {
     h('div', { id: 'join-error', class: 'alert error hidden', role: 'alert' }),
   ]);
 
-  const demoSelect = h(
-    'select',
-    { id: 'demo-slot' },
-    ROLE_IDS.flatMap((r) =>
+  const demoSelect = h('select', { id: 'demo-slot' }, [
+    ...ROLE_IDS.flatMap((r) =>
       SECTOR_IDS.map((s) =>
         h('option', { value: slotId(r, s), text: `${ROLE_LABELS[r]} · ${SECTORS[s].label}` }),
       ),
     ),
-  );
+    h('option', { value: BANK_SLOT, text: 'Banco · Central (acepta depósitos)' }),
+  ]);
   const demoCard = h('section', { class: 'card stack' }, [
     h('h2', { html: `${iconSvg('bot', 20, '#6b6585')} Modo demo local` }),
     h('p', {
@@ -224,6 +224,24 @@ export function slotMap(room, mySlot, onPick) {
       grid.append(btn);
     }
   }
+  // Banco ficticio: un puesto que acepta los depósitos electrónicos de las ventas
+  const info = room?.slots?.[BANK_SLOT] || {};
+  const taken = !!info.alias && BANK_SLOT !== mySlot;
+  const who = info.alias
+    ? `${iconSvg('human', 14)} ${escapeHtml(info.alias)}${info.connected ? '' : ' (desconectado)'}`
+    : `${iconSvg('bot', 14)} BOT`;
+  grid.append(
+    h(
+      'button',
+      {
+        class: `slot bank ${taken ? 'taken' : ''} ${BANK_SLOT === mySlot ? 'mine' : ''}`,
+        disabled: !onPick || taken ? true : undefined,
+        onclick: () => onPick && onPick(BANK_SLOT),
+        'aria-label': `Banco: ${info.alias ? 'ocupado por ' + info.alias : 'libre (BOT)'}`,
+      },
+      [h('span', { text: 'Banco · Central (acepta depósitos)' }), h('span', { class: 'who', html: who })],
+    ),
+  );
   return grid;
 }
 

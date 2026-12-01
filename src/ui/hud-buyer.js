@@ -3,12 +3,13 @@
 import { buildRoleHud, KPI_FMT as F } from './hud-common.js';
 import { SECTOR_IDS, SECTORS } from '../config.js';
 
-export function buyerHud(slot, onChange) {
+export function buyerHud(slot, onChange, onDeposit) {
   const sector = slot.split('-')[1];
   return buildRoleHud({
     slot,
     entityKey: 'B.' + sector,
     onChange,
+    onDeposit,
     kpis: [
       { key: 'fillRate', label: 'Fill rate', f: F.pct },
       { key: 'lost', label: 'Ventas perdidas (u)', f: F.int },

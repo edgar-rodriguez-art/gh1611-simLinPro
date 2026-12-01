@@ -1,6 +1,6 @@
 # SimLinPro · Simulación low-poly de líneas de producción
 
-Simulación en **tiempo real** de una cadena de suministro con tres sectores (panadería, textil y ensamble electrónico), representada con una escena 3D low-poly isométrica. Pensada para una clase de 45–60 min: el anfitrión proyecta la escena y hasta 9 jugadores entran desde el móvil o el portátil.
+Simulación en **tiempo real** de una cadena de suministro con tres sectores (panadería, textil y ensamble electrónico), representada con una escena 3D low-poly isométrica. Pensada para una clase de 45–60 min: el anfitrión proyecta la escena y hasta 10 jugadores entran desde el móvil o el portátil.
 
 **Jugar:** https://edgar-rodriguez-art.github.io/gh1611-simLinPro/
 
@@ -15,9 +15,10 @@ Proveedor (BOT) ──insumos──▶ Productor ──lotes──▶ Distribuid
 ## Cómo jugar
 
 1. **Anfitrión** (docente): «Crear sala». Su navegador es el servidor de la partida (PeerJS/WebRTC). Muestra un código de 6 caracteres y un QR.
-2. **Jugadores**: «Unirse con código» (o escanear el QR), escribir un alias y elegir puesto: productor, distribuidor o comprador de un sector. Los puestos libres los juega un **BOT**.
+2. **Jugadores**: «Unirse con código» (o escanear el QR), escribir un alias y elegir puesto: productor, distribuidor o comprador de un sector, o el **Banco**. Los puestos libres los juega un **BOT**.
 3. El anfitrión pulsa **Iniciar partida**. 1 día simulado = 60 s (×0,5, ×1, ×2, ×4). Por defecto, 40 días.
 4. Cada jugador ajusta sus parámetros (turnos, lote, precio, camiones, política (s, Q), cesta, stock de seguridad…) y ve sus KPI.
+   Con **«Depositar ventas»** deposita electrónicamente (simulado) el total de sus ventas en el **Banco**. El banco, otro jugador o un BOT, acepta o rechaza cada depósito, cobra comisión y paga intereses.
 5. El anfitrión ejecuta **Monte Carlo** (14 días, N réplicas) sobre un puesto, ve el ranking y el histograma y **envía la propuesta que elija**. El jugador la acepta o la rechaza (90 s).
 6. Al terminar, cada uno pulsa **Descargar bitácora** y la sube a [`logs/`](logs/README.md).
 

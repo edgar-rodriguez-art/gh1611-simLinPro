@@ -2,12 +2,13 @@
 // HUD del distribuidor.
 import { buildRoleHud, KPI_FMT as F } from './hud-common.js';
 
-export function distributorHud(slot, onChange) {
+export function distributorHud(slot, onChange, onDeposit) {
   const sector = slot.split('-')[1];
   return buildRoleHud({
     slot,
     entityKey: 'D.' + sector,
     onChange,
+    onDeposit,
     kpis: [
       { key: 'otif', label: 'OTIF', f: F.pct },
       { key: 'fillRate', label: 'Fill rate', f: F.pct },

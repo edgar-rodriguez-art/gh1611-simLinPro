@@ -1,7 +1,7 @@
 // @ts-check
 // Mensajes de red (JSON con `v` = versión de protocolo y `t` = tipo). Esquemas y validación.
 // Todo mensaje entrante se valida aquí; lo que no cumple se descarta.
-import { PROTOCOL_VERSION, ALL_SLOTS, ALIAS_MAX } from '../config.js';
+import { PROTOCOL_VERSION, EVERY_SLOT, ALIAS_MAX } from '../config.js';
 
 export const MAX_MESSAGE_BYTES = 256 * 1024;
 
@@ -32,6 +32,9 @@ export const SCHEMAS = {
     kpiLabel: 'str:60?',
   },
   answer_proposal: { id: 'str:40', accept: 'bool' },
+  // Banco: el jugador deposita sus ventas; el banco acepta o rechaza
+  deposit: {},
+  deposit_answer: { id: 'num', accept: 'bool' },
   chat: { text: 'str:300', from: 'str:40?' },
   ping: { ts: 'num' },
   pong: { ts: 'num' },
@@ -45,6 +48,8 @@ export const CLIENT_TO_HOST = new Set([
   'claim_role',
   'set_params',
   'answer_proposal',
+  'deposit',
+  'deposit_answer',
   'chat',
   'ping',
 ]);
@@ -85,7 +90,7 @@ function checkField(spec, value) {
     case 'arr':
       return Array.isArray(value);
     case 'slot':
-      return typeof value === 'string' && ALL_SLOTS.includes(value);
+      return typeof value === 'string' && EVERY_SLOT.includes(value);
     default:
       return false;
   }

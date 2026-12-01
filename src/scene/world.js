@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { PALETTE, SECTOR_COLOR } from './palette.js';
-import { SECTOR_IDS, SECTORS, ALL_SLOTS, ROLE_LABELS, INSPECTION } from '../config.js';
+import { SECTOR_IDS, SECTORS, ALL_SLOTS, ROLE_LABELS, INSPECTION, BANK_SLOT } from '../config.js';
 import {
   uv,
   stationPos,
@@ -16,6 +16,7 @@ import {
   COL_U,
   DEPOT,
   HOST_POS,
+  BANK_POS,
 } from './layout.js';
 import { board, roads, trees, mountains, lake, networkArcs } from './builders/terrain.js';
 import * as B from './builders/buildings.js';
@@ -123,9 +124,14 @@ export function createWorld(container, opts = {}) {
   );
   const host = place(B.hostTower(), uv(HOST_POS.u, HOST_POS.v));
   const antennaPos = uv(HOST_POS.u, HOST_POS.v, 10.9);
+  const bankB = place(B.bankBuilding(), uv(BANK_POS.u, BANK_POS.v));
+  const bankBadge = badge({ title: 'Banco · Central', subtitle: 'BOT', color: PALETTE.money, icon: 'bot' });
+  bankBadge.sprite.position.copy(uv(BANK_POS.u, BANK_POS.v - 2.4, LABEL_Y));
+  scene.add(bankBadge.sprite);
+  let bankSpinUntil = 0;
 
   // Arcos de red hacia los puestos
-  scene.add(networkArcs(ALL_SLOTS.map((s) => slotPos(s).setY(3.5))));
+  scene.add(networkArcs([...ALL_SLOTS, BANK_SLOT].map((s) => slotPos(s).setY(3.5))));
 
   // Insignias Humano/BOT
   /** @type {Record<string, ReturnType<typeof badge>>} */
@@ -394,6 +400,21 @@ export function createWorld(container, opts = {}) {
         icon: human ? 'human' : 'bot',
       });
     }
+    {
+      const ctl = slots[BANK_SLOT]?.controller || 'bot';
+      const r = room?.slots?.[BANK_SLOT];
+      bankBadge.update({
+        title: 'Banco · Central',
+        subtitle:
+          ctl === 'human'
+            ? `Humano · ${r?.alias || 'jugador'}${r && !r.connected ? ' (desconectado)' : ''}`
+            : 'BOT',
+        color: PALETTE.money,
+        icon: ctl === 'human' ? 'human' : 'bot',
+      });
+      const coin = bankB.userData.coin;
+      coin.rotation.y += (now < bankSpinUntil ? 6 : 0.4 * (running ? 1 : 0)) * dt * (reduced ? 0.3 : 1);
+    }
     void supplierBadges;
     void hostBadge;
 
@@ -449,6 +470,19 @@ export function createWorld(container, opts = {}) {
               dur: 900,
               max: 2.5,
             });
+          break;
+        case 'deposit_accepted': {
+          // monedas del puesto al banco
+          const from = slotPos(ev.slot).setY(1.4);
+          const to = uv(BANK_POS.u, BANK_POS.v, 2.2);
+          const n = Math.min(5, 2 + Math.floor(Math.log10(Math.max(1, ev.amount))));
+          for (let i = 0; i < n; i++)
+            coins.add({ from, to, start: now + i * 120, dur: dur + 500, arc: 4, spin: 1.5 });
+          bankSpinUntil = now + dur + 1200;
+          break;
+        }
+        case 'deposit_rejected':
+          rings.spawn(uv(BANK_POS.u, BANK_POS.v, 0.4), now, { color: PALETTE.danger, dur: 1200, max: 3 });
           break;
         case 'proposal_flash':
           flash(ev.slot);

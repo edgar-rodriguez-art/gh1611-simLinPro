@@ -19,6 +19,10 @@ export const ROLE_KPIS = {
     { key: 'fillRate', label: 'Fill rate', fmt: 'pct' },
     { key: 'lost', label: 'Ventas perdidas (u/día)', fmt: 'num', lowerIsBetter: true },
   ],
+  bank: [
+    { key: 'acceptRate', label: 'Tasa de aceptación', fmt: 'pct' },
+    { key: 'avgWaitH', label: 'Espera media (h)', fmt: 'num', lowerIsBetter: true },
+  ],
 };
 
 /**

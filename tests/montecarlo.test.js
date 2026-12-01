@@ -100,3 +100,20 @@ describe('Monte Carlo', () => {
     }
   });
 });
+
+describe('Monte Carlo del banco', () => {
+  it('genera candidatos y compara escenarios para el puesto del banco', () => {
+    const s = snap();
+    const c = buildCandidates('bank-central', s.bank.params);
+    expect(c.map((x) => x.param)).toEqual(expect.arrayContaining(['interestPct', 'commissionPct']));
+    const r = runScenarios({
+      snapshot: s,
+      slot: 'bank-central',
+      scenarios: [{ id: 'base', changes: null }, c[0]],
+      n: 5,
+      baseSeed: 1,
+      horizonDays: 2,
+    });
+    expect(r.base.profit).toHaveLength(5);
+  });
+});

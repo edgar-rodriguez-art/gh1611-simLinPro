@@ -16,6 +16,8 @@ export const COL_U = { supplier: -16.5, producer: -8.5, depot: 4, buyer: 16.5 };
 export const DEPOT = { u: 4, v: -3.75 };
 export const HOST_POS = { u: 0, v: 19 };
 export const LAKE_POS = { u: 1, v: -19.5 };
+/** Banco ficticio: esquina delantera izquierda, junto al lago. */
+export const BANK_POS = { u: -11, v: -14.5 };
 
 /** Ángulo para que un objeto mire a lo largo del carril (+u). */
 export const LANE_YAW = Math.PI / 4;
@@ -27,6 +29,7 @@ export function stationPos(kind, sector) {
 
 /** Posición del puesto (para centrar la cámara y la insignia). */
 export function slotPos(slot) {
+  if (slot === 'bank-central') return uv(BANK_POS.u, BANK_POS.v);
   const [role, sector] = slot.split('-');
   if (role === 'distributor')
     return uv(DEPOT.u + (sector === 'bakery' ? -2.4 : sector === 'textile' ? 0 : 2.4), DEPOT.v);

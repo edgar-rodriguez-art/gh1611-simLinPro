@@ -254,6 +254,43 @@ export function shop(color) {
   return g;
 }
 
+// ───────────── Banco ficticio ─────────────
+
+/** Banco: escalinata, cuerpo blanco, columnas, frontón y moneda dorada. */
+export function bankBuilding() {
+  const g = group(5.6);
+  const step1 = box(4.6, 0.25, 3.6, PALETTE.lightGray, { receive: true });
+  g.add(step1);
+  const step2 = box(4.2, 0.25, 3.2, PALETTE.white, { receive: true });
+  step2.position.y += 0.25;
+  g.add(step2);
+  const body = box(3.6, 2.0, 2.4, PALETTE.white);
+  body.position.set(0, body.position.y + 0.5, -0.25);
+  g.add(body);
+  for (let i = 0; i < 4; i++) {
+    const col = cyl(0.16, 0.18, 2.0, 6, PALETTE.white);
+    col.position.set(-1.35 + i * 0.9, col.position.y + 0.5, 1.2);
+    g.add(col);
+  }
+  const lintel = box(4.0, 0.3, 3.0, PALETTE.lightGray);
+  lintel.position.y += 2.5;
+  g.add(lintel);
+  const roof = gableRoof(4.2, 1.0, 3.2, PALETTE.money);
+  roof.position.y = 2.8;
+  g.add(roof);
+  const door = box(0.7, 1.2, 0.08, PALETTE.dark, { shadow: false });
+  door.position.set(0, door.position.y + 0.5, 0.97);
+  g.add(door);
+  // moneda dorada que gira cuando entra un depósito
+  const coin = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 12).rotateX(Math.PI / 2), PALETTE.coin, {
+    opts: { emissive: 0x4a3300 },
+  });
+  coin.position.set(0, 4.3, 0.2);
+  g.add(coin);
+  g.userData.coin = coin;
+  return g;
+}
+
 // ───────────── Anfitrión ─────────────
 
 /** Torre del anfitrión con antena. */

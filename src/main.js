@@ -7,6 +7,7 @@ import { iconSvg } from './ui/icons.js';
 import { producerHud } from './ui/hud-producer.js';
 import { distributorHud } from './ui/hud-distributor.js';
 import { buyerHud } from './ui/hud-buyer.js';
+import { bankHud } from './ui/hud-bank.js';
 import { buildHostDashboard } from './ui/host-dashboard.js';
 import { showProposal } from './ui/proposal-modal.js';
 import { Engine } from './sim/engine.js';
@@ -18,7 +19,15 @@ import { loopbackPair, peerConn, PEER_OPTIONS, describePeerError } from './net/t
 import { peerIdFor, isValidRoomCode } from './net/protocol.js';
 import { loadMetrics, toEngineMetrics } from './data/metrics.js';
 import { GameLogger } from './log/logger.js';
-import { CODE_ALPHABET, ROLE_LABELS, SECTORS, SECTOR_IDS, parseSlot, ALL_SLOTS } from './config.js';
+import {
+  CODE_ALPHABET,
+  ROLE_LABELS,
+  SECTORS,
+  SECTOR_IDS,
+  parseSlot,
+  ALL_SLOTS,
+  slotTitle,
+} from './config.js';
 
 const app = /** @type {HTMLElement} */ (document.getElementById('app'));
 const BASE = import.meta.env.BASE_URL;
@@ -253,6 +262,7 @@ async function startHost(cfg, resume = null, extra = {}) {
       paramLog: engine.state.paramLog,
       controlLog: engine.state.controlLog,
       controladoresIniciales: {},
+      bankLog: engine.state.bankLog,
     });
     logger.setNet({
       rtts: [],
@@ -397,7 +407,7 @@ async function startHost(cfg, resume = null, extra = {}) {
         cClock.textContent =
           clockText(host.simTime(), engine.state.days) +
           (host.paused ? ' · en pausa' : host.started ? ` · ×${host.speed}` : ' · esperando inicio');
-        cPlayers.innerHTML = `${iconSvg('human', 14)} ${host.connectedCount()} / 9`;
+        cPlayers.innerHTML = `${iconSvg('human', 14)} ${host.connectedCount()} / 10`;
       }
     },
     (fps) => loggers.forEach((l) => l.sampleFps(fps)),
@@ -480,9 +490,19 @@ async function playerSession(o) {
     });
     loggers.push(logger);
     prevParams = { ...m.params };
-    const make = { producer: producerHud, distributor: distributorHud, buyer: buyerHud }[ps.role];
     hud?.el.remove();
-    hud = make(m.slot, (changes) => client.setParams(changes));
+    hud =
+      ps.role === 'bank'
+        ? bankHud(
+            m.slot,
+            (changes) => client.setParams(changes),
+            (id, accept) => client.answerDeposit(id, accept),
+          )
+        : { producer: producerHud, distributor: distributorHud, buyer: buyerHud }[ps.role](
+            m.slot,
+            (changes) => client.setParams(changes),
+            () => client.deposit(),
+          );
     panel.append(
       hud.el,
       feedback.el,
@@ -500,7 +520,7 @@ async function playerSession(o) {
       }),
     );
     world.focus(m.slot);
-    toast(`Juegas como ${ROLE_LABELS[ps.role]} · ${SECTORS[ps.sector].label}`);
+    toast(`Juegas como ${slotTitle(m.slot)}`);
   });
   client.on('params', (m) => {
     if (m.slot !== client.slot || !logger) return;
@@ -527,6 +547,17 @@ async function playerSession(o) {
     if (!o.demo) world.traffic();
   });
   client.on('events', (ev) => {
+    for (const e of ev) {
+      const mine = e.slot === client.slot;
+      if (e.type === 'deposit_accepted' && mine)
+        toast(`El banco aceptó tu depósito de ${fmt.eur2(e.amount)} (comisión ${fmt.eur2(e.fee)}).`);
+      else if (e.type === 'deposit_rejected' && mine)
+        toast(`El banco rechazó tu depósito de ${fmt.eur2(e.amount)}; el dinero vuelve a tu caja.`, 5000);
+      else if (e.type === 'deposit_request' && client.slot === 'bank-central' && e.origin !== 'bot')
+        toast(`Nuevo depósito de ${slotTitle(e.slot)}: ${fmt.eur2(e.amount)}`);
+      else if (e.type === 'auto_withdraw' && mine)
+        toast(`El banco cubrió tu caja negativa con ${fmt.eur2(e.amount)} de tu saldo.`, 5000);
+    }
     if (!o.demo) world.onEvents(ev);
     logger?.events(ev);
   });

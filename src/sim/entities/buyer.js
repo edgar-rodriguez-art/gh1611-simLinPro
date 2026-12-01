@@ -9,6 +9,7 @@ import {
   refDistPrice,
 } from '../../config.js';
 import { distPrice, distributorReceiveOrder } from './distributor.js';
+import { addSales } from './bank.js';
 
 export const OPEN_HOURS = [8, 20]; // la tienda abre de 8 a 20 h
 export const ORDER_HOUR = 7;
@@ -34,6 +35,9 @@ export function createBuyer(slotSector, params, cash) {
     ordersHist: /** @type {number[]} */ ([]),
     acc: newBuyerAcc(),
     negDays: 0,
+    undeposited: 0,
+    bankBalance: 0,
+    inTransit: 0,
     bankrupt: false,
   };
 }
@@ -101,6 +105,7 @@ export function buyerTick(engine, b) {
       const rev = sold * retailPrice(engine, s);
       b.cash += rev;
       acc.revenue += rev;
+      addSales(b, rev);
       acc.demand += dmd;
       acc.sold += sold;
       acc.lost += dmd - sold;
