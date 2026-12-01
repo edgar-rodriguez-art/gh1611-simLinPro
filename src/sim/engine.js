@@ -358,7 +358,9 @@ export class Engine {
   /** Copia ligera del estado para Monte Carlo (sin historiales largos). */
   snapshotForMC() {
     const st = this.state;
-    const copy = JSON.parse(JSON.stringify({ ...st, paramLog: [], controlLog: [], bankLog: [], kpiDaily: [] }));
+    const copy = JSON.parse(
+      JSON.stringify({ ...st, paramLog: [], controlLog: [], bankLog: [], kpiDaily: [] }),
+    );
     copy.rngState = this.rng.state;
     return copy;
   }
@@ -410,7 +412,15 @@ function r3(obj) {
  * Reproduce una partida: aplica los cambios externos (jugador, propuesta, anfitrión) y los cambios de control
  * del registro en la hora en que ocurrieron. Los cambios con origen BOT se regeneran solos.
  */
-export function replay({ seed, days, metrics, paramLog = [], controlLog = [], bankLog = [], initialControllers }) {
+export function replay({
+  seed,
+  days,
+  metrics,
+  paramLog = [],
+  controlLog = [],
+  bankLog = [],
+  initialControllers,
+}) {
   const eng = Engine.create({ seed, days, metrics, controllers: initialControllers });
   const ext = paramLog.filter((e) => e.origin !== 'bot');
   const ctl = controlLog.filter((e) => e.reason !== 'quiebra');

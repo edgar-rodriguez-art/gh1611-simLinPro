@@ -17,7 +17,18 @@ export function createBank(params, cash) {
 }
 
 export function newBankAcc() {
-  return { requested: 0, accepted: 0, rejected: 0, amount: 0, commissions: 0, interestPaid: 0, investIncome: 0, waitSum: 0, revenue: 0, costs: 0 };
+  return {
+    requested: 0,
+    accepted: 0,
+    rejected: 0,
+    amount: 0,
+    commissions: 0,
+    interestPaid: 0,
+    investIncome: 0,
+    waitSum: 0,
+    revenue: 0,
+    costs: 0,
+  };
 }
 
 /** Suma ventas cobradas pendientes de depositar. */

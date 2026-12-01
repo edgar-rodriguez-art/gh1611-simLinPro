@@ -64,6 +64,8 @@ export class GameLogger {
     /** @type {any} */
     this.registro = null;
     this.stockoutAgg = new Map();
+    /** Depósitos electrónicos de ventas (simulados). Si se fija `slot`, solo los de ese puesto. */
+    this.depositos = /** @type {any[]} */ ([]);
   }
 
   setSlot(slot) {
@@ -105,6 +107,10 @@ export class GameLogger {
   /** Eventos del motor relevantes (averías, roturas de stock agregadas por día, quiebras, cambios de control). */
   events(list) {
     for (const ev of list) {
+      if (ev.type === 'deposit_accepted' || ev.type === 'deposit_rejected') {
+        this.deposit(ev);
+        continue;
+      }
       if (!LOGGED_EVENTS.has(ev.type)) continue;
       if (ev.type === 'stockout') {
         const key = `${Math.floor(ev.t / 24)}|${ev.sector}|${ev.buyer}`;
@@ -137,6 +143,23 @@ export class GameLogger {
         }[type] || type;
       this.pushEvent({ t, tipo, dia: Math.floor(t / 24), ...rest });
     }
+  }
+
+  /** Registra un depósito resuelto (aceptado o rechazado). */
+  deposit(ev) {
+    const mine =
+      this.o.role === 'host' || this.o.role === 'bank' || ev.slot === `${this.o.role}-${this.o.sector}`;
+    if (!mine || this.depositos.length >= MAX_EVENTS) return;
+    this.depositos.push({
+      t: ev.t,
+      dia: Math.floor(ev.t / 24),
+      puesto: ev.slot,
+      importe: Math.round(ev.amount * 100) / 100,
+      comision: Math.round((ev.fee || 0) * 100) / 100,
+      estado: ev.type === 'deposit_accepted' ? 'aceptado' : 'rechazado',
+      decididoPor: ev.origin === 'bot' ? 'bot' : ev.origin === 'auto' ? 'auto' : 'banco',
+      esperaH: ev.wait ?? null,
+    });
   }
 
   pushEvent(e) {
@@ -239,6 +262,7 @@ export class GameLogger {
       },
       errores: this.errores,
       feedback: this.feedback,
+      depositos: this.depositos,
     };
     if (this.registro) log.registro = this.registro;
     return compactIfNeeded(JSON.parse(JSON.stringify(log)));

@@ -46,7 +46,12 @@ export const ROLE_FILE = {
   buyer: 'comprador',
   bank: 'banco',
 };
-export const SECTOR_FILE = { bakery: 'panaderia', textile: 'textil', electronics: 'electronica', central: 'central' };
+export const SECTOR_FILE = {
+  bakery: 'panaderia',
+  textile: 'textil',
+  electronics: 'electronica',
+  central: 'central',
+};
 
 // ───────────── Banco ficticio (depósitos electrónicos simulados) ─────────────
 /** Puesto único del banco (humano o BOT). */
@@ -201,8 +206,20 @@ export const PARAM_DEFS = {
     Q: { label: 'Política Q (días)', type: 'int', range: () => [1, 20], def: () => 4, step: 1 },
   },
   bank: {
-    interestPct: { label: 'Interés a depositantes (% anual)', type: 'float', range: () => [0, 4], def: () => 2, step: 0.1 },
-    commissionPct: { label: 'Comisión por depósito (%)', type: 'float', range: () => [0, 1], def: () => 0.1, step: 0.05 },
+    interestPct: {
+      label: 'Interés a depositantes (% anual)',
+      type: 'float',
+      range: () => [0, 4],
+      def: () => 2,
+      step: 0.1,
+    },
+    commissionPct: {
+      label: 'Comisión por depósito (%)',
+      type: 'float',
+      range: () => [0, 1],
+      def: () => 0.1,
+      step: 0.05,
+    },
   },
   buyer: {
     basketBakery: {
@@ -341,7 +358,8 @@ export function slotId(role, sector) {
 }
 
 export function parseSlot(slot) {
-  if (slot === BANK_SLOT) return { role: /** @type {any} */ ('bank'), sector: /** @type {any} */ ('central') };
+  if (slot === BANK_SLOT)
+    return { role: /** @type {any} */ ('bank'), sector: /** @type {any} */ ('central') };
   const [role, sector] = String(slot).split('-');
   if (!ROLE_IDS.includes(/** @type {any} */ (role)) || !SECTOR_IDS.includes(/** @type {any} */ (sector)))
     return null;

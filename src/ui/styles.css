@@ -227,6 +227,10 @@ label.field {
   gap: 4px;
   align-items: center;
 }
+.slot.bank {
+  grid-column: 1 / -1;
+  border-left: 6px solid var(--money);
+}
 .slot.taken {
   opacity: 0.6;
 }

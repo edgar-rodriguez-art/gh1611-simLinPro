@@ -5,12 +5,13 @@ import { SECTORS } from '../config.js';
 
 const STATUS = { run: 'produciendo', idle: 'en espera', down: 'AVERÍA', off: 'fuera de turno' };
 
-export function producerHud(slot, onChange) {
+export function producerHud(slot, onChange, onDeposit) {
   const sector = slot.split('-')[1];
   return buildRoleHud({
     slot,
     entityKey: 'P.' + sector,
     onChange,
+    onDeposit,
     kpis: [
       { key: 'oee', label: 'OEE', f: F.pct },
       { key: 'fillRate', label: 'Fill rate', f: F.pct },

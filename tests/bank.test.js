@@ -74,7 +74,10 @@ describe('banco ficticio y depósitos electrónicos', () => {
   });
 
   it('parámetros del banco con clamp', () => {
-    const out = clampParams('bank', 'central', defaultParams('bank', 'central'), { interestPct: 9, commissionPct: -1 });
+    const out = clampParams('bank', 'central', defaultParams('bank', 'central'), {
+      interestPct: 9,
+      commissionPct: -1,
+    });
     expect(out).toEqual({ interestPct: 4, commissionPct: 0 });
     const e = Engine.create({ seed: 1 });
     expect(e.setParams(BANK_SLOT, { interestPct: 3.5 })).toEqual({ interestPct: 3.5 });
@@ -93,7 +96,14 @@ describe('banco ficticio y depósitos electrónicos', () => {
     e.resolveDeposit(d2.id, false, 'banco');
     e.setParams(BANK_SLOT, { commissionPct: 0.5 }, 'jugador');
     while (!e.state.over) e.step();
-    const r = replay({ seed: 77, days: 6, paramLog: e.state.paramLog, controlLog: e.state.controlLog, bankLog: e.state.bankLog, initialControllers: ctl });
+    const r = replay({
+      seed: 77,
+      days: 6,
+      paramLog: e.state.paramLog,
+      controlLog: e.state.controlLog,
+      bankLog: e.state.bankLog,
+      initialControllers: ctl,
+    });
     expect(JSON.stringify(r.state.kpiDaily)).toBe(JSON.stringify(e.state.kpiDaily));
   });
 

@@ -157,6 +157,16 @@ export class GameClient {
     this.send(msg('answer_proposal', { id, accept }));
   }
 
+  /** Deposita electrónicamente (simulado) el total de ventas pendientes. */
+  deposit() {
+    this.send(msg('deposit', {}));
+  }
+
+  /** Solo el banco: acepta o rechaza un depósito. */
+  answerDeposit(id, accept) {
+    this.send(msg('deposit_answer', { id, accept }));
+  }
+
   chat(text) {
     this.send(msg('chat', { text: String(text).slice(0, 300) }));
   }
@@ -254,6 +264,7 @@ export class GameClient {
 }
 
 function keyFor(slot) {
+  if (slot === 'bank-central') return 'K';
   const [role, sector] = slot.split('-');
   return { producer: 'P.', distributor: 'D.', buyer: 'B.' }[role] + sector;
 }

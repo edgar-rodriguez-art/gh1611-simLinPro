@@ -1,7 +1,7 @@
 // @ts-check
 // HUD genérico de un puesto: caja, estado, KPI con miniaturas y controles de los parámetros de §4.3.
 import { h, fmt, sparkline } from './dom.js';
-import { PARAM_DEFS, SECTORS, SUPPLIERS, INSPECTION, ROLE_LABELS, parseSlot } from '../config.js';
+import { PARAM_DEFS, SUPPLIERS, INSPECTION, parseSlot, slotTitle } from '../config.js';
 import { iconSvg } from './icons.js';
 
 const ENUM_LABELS = {
@@ -12,7 +12,7 @@ const ENUM_LABELS = {
 /**
  * @param {{slot:string, kpis:{key:string,label:string,f:(x:number)=>string, good?:'up'|'down'}[],
  *          status:(data:any)=>string, entityKey:string, onChange:(changes:Record<string,any>)=>void,
- *          extra?:HTMLElement[]}} o
+ *          extra?:HTMLElement[], onDeposit?:()=>void, onUpdate?:(data:any)=>void}} o
  */
 export function buildRoleHud(o) {
   const ps = /** @type {{role:'producer'|'distributor'|'buyer', sector:'bakery'|'textile'|'electronics'}} */ (
@@ -25,10 +25,7 @@ export function buildRoleHud(o) {
   const status = h('div', { class: 'muted tiny' });
   root.append(
     h('section', { class: 'section' }, [
-      h('header', {}, [
-        h('h3', { text: `${ROLE_LABELS[ps.role]} · ${SECTORS[ps.sector].label}` }),
-        controller,
-      ]),
+      h('header', {}, [h('h3', { text: slotTitle(o.slot) }), controller]),
       h('div', { class: 'row' }, [h('span', { class: 'muted tiny', text: 'Caja' }), cash]),
       status,
     ]),
@@ -131,6 +128,34 @@ export function buildRoleHud(o) {
   );
   if (o.extra) root.append(...o.extra);
 
+  // Cuenta en el banco ficticio: depósito electrónico (simulado) del total de ventas
+  const acct = {
+    sales: h('b', { text: '—' }),
+    balance: h('b', { text: '—' }),
+    transit: h('span', { class: 'tiny muted' }),
+  };
+  const depBtn = /** @type {HTMLButtonElement} */ (
+    h('button', { class: 'ok', text: 'Depositar ventas', onclick: () => o.onDeposit && o.onDeposit() })
+  );
+  if (o.onDeposit) {
+    const row = (label, val) =>
+      h('div', { class: 'row' }, [h('span', { class: 'grow muted', text: label }), val]);
+    root.insertBefore(
+      h('section', { class: 'section' }, [
+        h('header', {}, [h('h3', { text: 'Mi cuenta en el Banco' })]),
+        row('Ventas por depositar', acct.sales),
+        row('Saldo en el banco', acct.balance),
+        acct.transit,
+        depBtn,
+        h('div', {
+          class: 'tiny muted',
+          text: 'Deposita electrónicamente (simulado) el total de tus ventas cobradas. El banco cobra una pequeña comisión, paga intereses y cubre tu caja si queda en negativo.',
+        }),
+      ]),
+      root.children[1],
+    );
+  }
+
   return {
     el: root,
     /**
@@ -150,6 +175,19 @@ export function buildRoleHud(o) {
         : `${iconSvg('bot', 14)} ${ctl?.conservative ? 'BOT conservador' : 'BOT'}`;
       controller.className = 'chip ' + (human ? 'ok' : 'warn');
       for (const [k, c] of Object.entries(controls)) if (k in ent.params) c.set(ent.params[k]);
+      if (o.onDeposit) {
+        acct.sales.textContent = fmt.eur2(ent.undeposited);
+        acct.balance.textContent = fmt.eur2(ent.bankBalance);
+        const pend = data.K?.pending?.find((p) => p.slot === o.slot);
+        acct.transit.textContent = pend
+          ? `Depósito de ${fmt.eur2(pend.amount)} pendiente de que el banco lo acepte…`
+          : '';
+        depBtn.disabled = !human || !!pend || !(ent.undeposited >= 1 && ent.cash >= 1);
+        depBtn.textContent = pend
+          ? 'Depósito en revisión'
+          : `Depositar ${fmt.eur(Math.min(ent.undeposited, Math.max(0, ent.cash)))}`;
+      }
+      if (o.onUpdate) o.onUpdate(data);
       const today = data.kpi?.[o.slot];
       for (const [k, t] of Object.entries(tiles)) {
         const v = today ? today[k] : undefined;

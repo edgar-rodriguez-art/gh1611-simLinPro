@@ -1,7 +1,9 @@
 // @ts-check
 // Servidor autoritativo del anfitrión: ejecuta el motor, valida intenciones y difunde el estado.
 import {
-  ALL_SLOTS,
+  EVERY_SLOT,
+  BANK_SLOT,
+  DEPOSIT_TTL_MS,
   SECTOR_IDS,
   REAL_SECONDS_PER_DAY,
   SNAPSHOT_HZ,
@@ -12,7 +14,7 @@ import {
 import { msg, validate, CLIENT_TO_HOST, sanitizeAlias } from './protocol.js';
 import { botAcceptsProposal } from '../sim/bots.js';
 
-const MAX_PLAYERS = 9;
+const MAX_PLAYERS = 10; // 9 puestos de la cadena + el banco
 const FULL_SNAPSHOT_MS = 5000;
 const PING_TIMEOUT_MS = 15000;
 const BOT_DECISION_MS = 1500;
@@ -46,6 +48,8 @@ export class HostServer {
     /** @type {Record<string, Function[]>} */
     this.listeners = {};
     this.proposalSeq = 0;
+    /** @type {Map<number, number>} instante real en que se vio cada depósito pendiente */
+    this.depositSeen = new Map();
     this.gameOverSent = false;
   }
 
@@ -133,6 +137,10 @@ export class HostServer {
         return this.onSetParams(c, m.changes);
       case 'answer_proposal':
         return this.onAnswer(c, m.id, m.accept);
+      case 'deposit':
+        return this.onDeposit(c);
+      case 'deposit_answer':
+        return this.onDepositAnswer(c, m.id, m.accept);
       case 'chat': {
         const text = String(m.text).slice(0, 300);
         const entry = { from: c.alias, text, t: this.engine.state.t };
@@ -151,7 +159,7 @@ export class HostServer {
   onHello(c, m) {
     const known = this.players.get(m.playerId);
     if (!known && this.connectedCount() >= MAX_PLAYERS) {
-      this.send(c.id, msg('role_denied', { slot: '', reason: 'La sala está llena (máximo 9 jugadores).' }));
+      this.send(c.id, msg('role_denied', { slot: '', reason: 'La sala está llena (máximo 10 jugadores).' }));
       return;
     }
     // Si el mismo jugador tenía otra conexión abierta, la sustituimos
@@ -205,6 +213,41 @@ export class HostServer {
     this.send(c.id, msg('role_granted', { slot, playerId: c.playerId, params: this.engine.getParams(slot) }));
     c.needFull = true;
     this.sendSnapshot(c, true);
+  }
+
+  /** El jugador pide depositar el total de sus ventas en el banco. */
+  onDeposit(c) {
+    const p = this.players.get(c.playerId);
+    if (!p || !p.slot || p.slot === BANK_SLOT) return;
+    if (this.engine.state.slots[p.slot].controller !== 'human') return;
+    const dep = this.engine.requestDeposit(p.slot, 'jugador');
+    if (!dep) {
+      this.send(
+        c.id,
+        msg('chat', {
+          text: 'No hay ventas por depositar o ya tienes un depósito pendiente.',
+          from: 'banco',
+        }),
+      );
+      return;
+    }
+    this.depositSeen.set(dep.id, this.now());
+    this.fire('deposit', dep);
+  }
+
+  /** El banco (humano) acepta o rechaza un depósito. */
+  onDepositAnswer(c, id, accept) {
+    const p = this.players.get(c.playerId);
+    if (!p || p.slot !== BANK_SLOT) return;
+    if (this.engine.state.slots[BANK_SLOT].controller !== 'human') return;
+    this.engine.resolveDeposit(id, accept, 'banco');
+    this.depositSeen.delete(id);
+  }
+
+  /** Aceptar o rechazar desde este dispositivo (demo local). */
+  resolveDepositLocal(id, accept) {
+    this.engine.resolveDeposit(id, accept, 'banco');
+    this.depositSeen.delete(id);
   }
 
   onSetParams(c, changes) {
@@ -379,6 +422,16 @@ export class HostServer {
         this.dropClient(c.id);
       }
     }
+    // Depósitos: si el banco es humano y no responde en 60 s, el depósito se acepta solo
+    for (const dep of eng.state.bank.pending) {
+      if (!this.depositSeen.has(dep.id)) this.depositSeen.set(dep.id, now);
+      const human = eng.state.slots[BANK_SLOT].controller === 'human';
+      if (human && now - /** @type {number} */ (this.depositSeen.get(dep.id)) > DEPOSIT_TTL_MS) {
+        eng.resolveDeposit(dep.id, true, 'auto');
+        this.depositSeen.delete(dep.id);
+      }
+    }
+    if (this.depositSeen.size > 200) this.depositSeen.clear();
     // Propuestas: expiración (cuenta como rechazada) y decisión de los BOT
     for (const prop of [...this.proposals.values()]) {
       if (prop.byBot && now >= prop.botDecideAt) {
@@ -408,7 +461,7 @@ export class HostServer {
   roomStateMsg() {
     /** @type {Record<string, any>} */
     const slots = {};
-    for (const slot of ALL_SLOTS) {
+    for (const slot of EVERY_SLOT) {
       const owner = this.slotOwner(slot);
       const p = owner ? this.players.get(owner) : null;
       slots[slot] = {
@@ -522,6 +575,21 @@ export function buildSnapshotData(engine, includeHistory = false) {
       params: b.params,
     };
   }
+  // Cuenta bancaria de cada puesto
+  for (const [k, ent] of Object.entries({
+    ...Object.fromEntries(SECTOR_IDS.map((s) => ['P.' + s, st.producers[s]])),
+    ...Object.fromEntries(SECTOR_IDS.map((s) => ['D.' + s, st.distributors[s]])),
+    ...Object.fromEntries(SECTOR_IDS.map((s) => ['B.' + s, st.buyers[s]])),
+  })) {
+    d[k].undeposited = Math.round(ent.undeposited * 100) / 100;
+    d[k].bankBalance = Math.round(ent.bankBalance * 100) / 100;
+    d[k].inTransit = Math.round(ent.inTransit * 100) / 100;
+  }
+  d.K = {
+    cash: Math.round(st.bank.cash),
+    params: st.bank.params,
+    pending: st.bank.pending.map((p) => ({ id: p.id, slot: p.slot, amount: p.amount, t: p.t })),
+  };
   const last = st.kpiDaily.at(-1);
   d.kpi = last ? last.slots : null;
   if (includeHistory) d.kpiHist = st.kpiDaily.slice(-90);
