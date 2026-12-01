@@ -19,6 +19,7 @@ Es una cadena de suministro de 3 sectores (panadería, textil, ensamble electró
 ```
 Proveedor (BOT) ──insumos──▶ Productor ──lotes──▶ Distribuidor ──entregas──▶ Comprador
         ◀──────── pagos EUR ───────── ◀──── pagos EUR ──── ◀──── pagos EUR ────
+                      └──────── depósitos electrónicos de ventas ────────▶ BANCO
                            ▲ propuestas de mejora (Monte Carlo) ▲
                                        ANFITRIÓN (servidor)
                     ▲ métricas reales de España (Eurostat + Banco Mundial)
@@ -31,8 +32,9 @@ Proveedor (BOT) ──insumos──▶ Productor ──lotes──▶ Distribuid
 | **Distribuidor** | 3 (uno por sector) | Humano o BOT | Compra al productor, almacena, vende y **entrega** al comprador con su flota. Los tres comparten el centro logístico; cada uno tiene su propio andén y flota. |
 | **Comprador** | 3 (cesta inicial orientada a pan, textil y electrónica) | Humano o BOT | Elige qué compra (pan, textil o electrónica, en cualquier combinación) y cambia sus parámetros de compra. |
 | **Proveedor** | 3 (harina, algodón, componentes), 2 o 3 opciones por sector | Siempre BOT | Ofrece precio, plazo y calidad ligados a los datos de Eurostat. |
+| **Banco** (ficticio) | 1 (`bank-central`) | Humano o BOT | Acepta o rechaza los **depósitos electrónicos simulados** del total de ventas de cada jugador. Cobra comisión, paga intereses, invierte lo custodiado y cubre la caja negativa de un jugador con su saldo. |
 
-Máximo de personas: **10** (1 anfitrión + 9 jugadores). Todo puesto vacío o desconectado lo ocupa un **BOT** automáticamente (§5).
+Máximo de personas: **11** (1 anfitrión + 9 jugadores de la cadena + 1 banco). Todo puesto vacío o desconectado lo ocupa un **BOT** automáticamente (§5).
 
 ---
 
@@ -77,7 +79,7 @@ Máximo de personas: **10** (1 anfitrión + 9 jugadores). Todo puesto vacío o d
 │  ├─ sim/                       ← engine.js, entities/, rng.js, kpi.js, bots.js, montecarlo.worker.js, proposals.js
 │  ├─ data/                      ← metrics.js (Eurostat → caché → Banco Mundial → por defecto)
 │  ├─ scene/                     ← world.js, builders/ (terreno, edificios, camiones, árboles), animations.js, palette.js
-│  ├─ ui/                        ← lobby.js, hud-*.js por rol, host-dashboard.js, proposal-modal.js, styles.css
+│  ├─ ui/                        ← lobby.js, hud-*.js por rol (incluido hud-bank.js), host-dashboard.js, proposal-modal.js, styles.css
 │  └─ log/                       ← logger.js, schema.js (JSON Schema de bitácora)
 ├─ tests/                        ← *.test.js (motor, MC, protocolo, bitácoras, replay)
 ├─ index.html
@@ -129,6 +131,15 @@ Máximo de personas: **10** (1 anfitrión + 9 jugadores). Todo puesto vacío o d
 | | Precio máximo aceptado (EUR/u) | ±50 % de la referencia | ref × 1.3 |
 | | Stock de seguridad (días) | 0–7 | 1 |
 | | Frecuencia de pedido (días) | 1–7 | 1 |
+| Banco | Interés a depositantes (% anual) | 0–4 % | 2 % |
+| | Comisión por depósito (%) | 0–1 % | 0.1 % |
+
+### 4.3 bis Banco y depósitos (`sim/entities/bank.js`)
+- Cada jugador acumula **ventas por depositar** (todo lo cobrado). Con **«Depositar ventas»** pide depositar ese total (limitado a su caja); el importe queda *en tránsito* hasta que el banco decide.
+- **Aceptar** → saldo en el banco menos la comisión. **Rechazar** → el dinero vuelve a la caja. Banco BOT: acepta tras 1 h simulada. Banco humano: si no responde en 60 s reales, se acepta automáticamente.
+- Cada día: intereses a los saldos, el banco gana un 4 % anual sobre lo custodiado y, si la caja de un jugador queda negativa, la cubre con su saldo (débito automático). Los puestos BOT depositan sus ventas al cerrar el día.
+- Fondos del jugador = caja + saldo + en tránsito: es lo que cuenta para la quiebra y para el beneficio de Monte Carlo.
+- Las solicitudes y decisiones no BOT se guardan en `bankLog` para el replay.
 
 ### 4.4 KPI (los calcula `sim/kpi.js` y los ven anfitrión y jugadores)
 OEE (disponibilidad × rendimiento × calidad) · lead time pedido→entrega (P50 y P95) · fill rate y OTIF · inventario medio y días de cobertura · costo unitario · ingresos, margen y caja · pedidos pendientes · utilización de flota · **efecto látigo** (varianza de pedidos / varianza de demanda, por eslabón).
@@ -180,7 +191,7 @@ Orden de respaldo en `src/data/metrics.js`: **(1)** Eurostat en vivo → **(2)**
 
 - El anfitrión crea `new Peer('simlinpro-' + CODIGO)`, con `CODIGO` de 6 caracteres sin ambiguos (sin 0/O/1/I). Los jugadores se unen escribiendo el código o escaneando un **QR** que muestra el anfitrión.
 - El **host es autoritativo**. Los clientes solo envían intenciones (`set_params`, `answer_proposal`, `chat`); el host valida, aplica *clamp* y responde.
-- **Mensajes** (JSON, campo `v` de versión de protocolo y `t` de tipo): `hello`, `room_state`, `claim_role`, `role_granted`, `role_denied`, `set_params`, `params_applied`, `snapshot` (4 Hz, con deltas), `event` (eventos de animación), `proposal`, `answer_proposal`, `chat`, `ping`/`pong`, `game_over`, `log_request`. Valida cada mensaje entrante con el esquema de `net/protocol.js` y descarta lo que no cumpla.
+- **Mensajes** (JSON, campo `v` de versión de protocolo y `t` de tipo): `hello`, `room_state`, `claim_role`, `role_granted`, `role_denied`, `set_params`, `params_applied`, `deposit`, `deposit_answer`, `snapshot` (4 Hz, con deltas), `event` (eventos de animación), `proposal`, `answer_proposal`, `chat`, `ping`/`pong`, `game_over`, `log_request`. Valida cada mensaje entrante con el esquema de `net/protocol.js` y descarta lo que no cumpla.
 - Latencia: `ping` cada 2 s, que se muestra en el HUD. Reconexión automática con el mismo `playerId` (guardado en `sessionStorage`).
 - Si la conexión WebRTC falla (redes escolares que bloquean UDP), muestra un diagnóstico claro y la sugerencia de usar el punto de acceso del móvil. Ofrece el **modo demo local**: todos los roles en un mismo dispositivo, los demás como bots.
 - Si el host cierra o recarga la pestaña, la partida termina para todos. Antes, el host guarda un *snapshot* en `localStorage` (con try/catch) para poder **reanudar**.
@@ -193,13 +204,13 @@ Orden de respaldo en `src/data/metrics.js`: **(1)** Eurostat en vivo → **(2)**
 - **Estilo:** `MeshLambertMaterial` o `MeshStandardMaterial` con `flatShading: true`, sin texturas. Luz direccional cálida con sombras suaves y luz hemisférica lila. Fondo con degradado lila → crema.
 - **Paleta** (`scene/palette.js`): suelo `#f0a04b` y bordes `#d9822f`/`#b8661f` · agua `#3b8fe0` · árboles cono `#3d7fd6` · montañas `#e68a3e` y `#c9c6de` con nieve `#ffffff` · panadería `#d2553a` · textil `#8e6fd1` · electrónica `#2f80d1` · distribuidor `#4e6bd6`/`#f6d06b` · anfitrión `#5b3fb8` · flujo de material `#1f9d55` · dinero `#d99a00` · red `#7b4fd6`.
 - **Disposición:** un tablero en rombo con **3 carriles horizontales** (panadería, textil, electrónica). En cada carril, de izquierda a derecha: proveedor → productor → centro logístico compartido (carretera transversal) → comprador. La torre del anfitrión va en la esquina trasera, el lago en la delantera y las montañas detrás.
-- **Edificios:** molino con aspas y trigal (proveedor de harina); campo de algodón y silo; contenedores de componentes; panadería con chimenea; nave textil con tejado en diente de sierra; planta electrónica con techo azul; almacén con andenes; 3 tiendas con toldo; torre del anfitrión con antena.
+- **Edificios:** molino con aspas y trigal (proveedor de harina); campo de algodón y silo; contenedores de componentes; panadería con chimenea; nave textil con tejado en diente de sierra; planta electrónica con techo azul; almacén con andenes; 3 tiendas con toldo; torre del anfitrión con antena; banco con columnas y moneda dorada (esquina delantera izquierda, junto al lago).
 - **Animaciones obligatorias**, todas derivadas de eventos del motor y nunca decorativas sin causa:
   - aspas o maquinaria girando a una velocidad proporcional a la tasa de producción;
   - cajas (`InstancedMesh`) que avanzan del proveedor al productor cuando llega un pedido de insumos;
   - humo o partículas y una barra de progreso del lote sobre el productor mientras produce; icono de avería si hay parada;
   - camiones que recorren las curvas del carril (`CatmullRomCurve3`) en cada entrega, con la carga visible;
-  - monedas doradas que vuelven en sentido contrario en cada pago;
+  - monedas doradas que vuelven en sentido contrario en cada pago, y que viajan al banco en cada depósito aceptado (onda roja si se rechaza);
   - destello en el puesto que recibe una propuesta; ondas en la antena del anfitrión cuando hay tráfico de red.
 - **Rendimiento:** menos de 60k triángulos, `pixelRatio` como máximo 1.5 (1.0 en móvil), 60 fps en escritorio y 30 fps o más en móvil de gama media. Respeta `prefers-reduced-motion`.
 
@@ -222,7 +233,7 @@ Orden de respaldo en `src/data/metrics.js`: **(1)** Eurostat en vivo → **(2)**
   `propuestas[]` (Δ esperada, P(mejora), decisión, tiempo de respuesta),
   `kpiDiarios[]`, `eventos[]` (averías, roturas de stock, quiebras),
   `red` (latencias P50/P95, desconexiones, mensajes rechazados), `rendimiento` (fps medio y mínimo, ms de MC),
-  `errores[]` (de `window.onerror` y `unhandledrejection`, con *stack* recortado), `feedback` (valoración del 1 al 5 y texto libre del jugador).
+  `errores[]` (de `window.onerror` y `unhandledrejection`, con *stack* recortado), `feedback` (valoración del 1 al 5 y texto libre del jugador), `depositos[]` (importe, comisión, estado, quién decidió y espera).
   La bitácora del anfitrión incluye además el **registro completo de eventos** para poder repetir la partida. Tamaño máximo: 2 MB (compacta los KPI si se supera).
 - **Privacidad:** no se guardan nombres reales, correos ni IP. El alias es libre.
 

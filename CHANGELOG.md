@@ -2,6 +2,19 @@
 
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y [SemVer](https://semver.org/lang/es/).
 
+## [1.1.0] - 2026-12-01
+
+### Añadido
+- **Banco ficticio** (`bank-central`): nuevo puesto, humano o BOT, que acepta o rechaza los depósitos electrónicos simulados de las ventas. Cobra comisión, paga intereses, invierte lo custodiado al 4 % anual y cubre la caja negativa de un jugador con su saldo.
+- Botón **«Depositar ventas»** en el HUD de los 9 jugadores, con ventas por depositar, saldo en el banco y estado del depósito.
+- HUD del banco: depósitos por revisar (Aceptar/Rechazar), KPI (aceptación, espera media, saldo custodiado, comisiones, margen) y parámetros (interés y comisión). Si el banco humano no responde en 60 s, el depósito se acepta solo.
+- Edificio del banco en la escena, con insignia Humano/BOT y monedas que viajan al banco en cada depósito.
+- Mensajes `deposit` y `deposit_answer`; `bankLog` para el replay; `depositos[]` en la bitácora; banco en el lobby, la demo, el panel del anfitrión y Monte Carlo.
+
+### Cambiado
+- Quiebras y beneficio de Monte Carlo usan los **fondos** (caja + saldo en el banco + en tránsito).
+- Máximo de jugadores: 10 (9 de la cadena + banco).
+
 ## [1.0.0] - 2026-11-14
 
 ### Añadido
