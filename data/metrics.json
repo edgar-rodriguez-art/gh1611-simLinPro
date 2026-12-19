@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generado": "2026-12-18T11:17:09.343Z",
+  "generado": "2026-12-19T10:45:26.681Z",
   "fuente": "eurostat",
   "sectors": {
     "bakery": {
@@ -12,7 +12,7 @@
       "dataset": "sts_inpr_m",
       "nace": "C10",
       "s_adj": "SCA",
-      "fecha": "2026-12-18"
+      "fecha": "2026-12-19"
     },
     "textile": {
       "index": 95.6,
@@ -23,7 +23,7 @@
       "dataset": "sts_inpr_m",
       "nace": "C13",
       "s_adj": "SCA",
-      "fecha": "2026-12-18"
+      "fecha": "2026-12-19"
     },
     "electronics": {
       "index": 142.7,
@@ -34,7 +34,7 @@
       "dataset": "sts_inpr_m",
       "nace": "C26",
       "s_adj": "SCA",
-      "fecha": "2026-12-18"
+      "fecha": "2026-12-19"
     }
   },
   "hicp": {
@@ -42,11 +42,11 @@
     "period": "2025-12",
     "fuente": "eurostat",
     "dataset": "prc_hicp_manr",
-    "fecha": "2026-12-18",
+    "fecha": "2026-12-19",
     "stale": true
   },
   "manufacturing": {
-    "value": 10.5965556156173,
+    "value": 10.5786231103684,
     "period": "2025",
     "fuente": "banco-mundial",
     "indicador": "NV.IND.MANF.ZS"
